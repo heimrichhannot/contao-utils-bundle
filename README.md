@@ -117,10 +117,7 @@ AliasField::register('tl_example')
 ;
 ```
 
-##### Frontend member registration
-
-Enable alias generation on Contao's `createNewUser` hook in `contao/dca/tl_member.php`.
-This works even when the registration form has no alias field.
+To generate aliases from company names during registration, add this to `contao/dca/tl_member.php`.
 
 ```php
 use HeimrichHannot\UtilsBundle\Dca\AliasField;
@@ -130,20 +127,7 @@ AliasField::register('tl_member')
     ->generateOnCreateNewUser();
 ```
 
-To restrict generation to certain registrations, pass a predicate such as
-`->generateOnCreateNewUser(static fn (\Contao\MemberModel $member): bool => (bool) $member->login)`.
-The predicate applies only to the hook. Existing aliases and blank source fields are left alone.
-Registration uses the built-in generator even if you replace the DCA save callback.
-
-Later hooks can read the generated alias from the member model. The registration
-data array remains unchanged. Contao's registration module sends the activation
-email before `createNewUser` runs.
-
-With this option enabled, the built-in generator uses the configured alias field
-and keeps numeric suffixes within the field's `maxlength` (128 by default).
-If a non-blank title produces an empty slug, it uses `member-<id>` as the base.
-As with backend editing, duplicate checks cannot guarantee uniqueness across
-concurrent registrations. The field has no unique database index.
+Optionally pass a condition to `generateOnCreateNewUser()` to select which members receive an alias.
 
 #### Author field
 
