@@ -181,6 +181,11 @@ Search.appendIndex(
             "summary": "",
             "url": "classes/HeimrichHannot-UtilsBundle-Dca-AliasFieldConfiguration.html"
         },                {
+            "fqsen": "\\HeimrichHannot\\UtilsBundle\\Dca\\AliasFieldConfiguration\u003A\u003AgenerateOnCreateNewUser\u0028\u0029",
+            "name": "generateOnCreateNewUser",
+            "summary": "Generate\u0020missing\u0020member\u0020aliases\u0020on\u0020frontend\u0020registration.",
+            "url": "classes/HeimrichHannot-UtilsBundle-Dca-AliasFieldConfiguration.html#method_generateOnCreateNewUser"
+        },                {
             "fqsen": "\\HeimrichHannot\\UtilsBundle\\Dca\\AliasFieldConfiguration\u003A\u003AsetAliasExistCallback\u0028\u0029",
             "name": "setAliasExistCallback",
             "summary": "",
@@ -921,10 +926,25 @@ Search.appendIndex(
             "summary": "",
             "url": "classes/HeimrichHannot-UtilsBundle-EventListener-DcaField-AliasDcaFieldListener.html#method_onLoadDataContainer"
         },                {
+            "fqsen": "\\HeimrichHannot\\UtilsBundle\\EventListener\\DcaField\\AliasDcaFieldListener\u003A\u003AonCreateNewUser\u0028\u0029",
+            "name": "onCreateNewUser",
+            "summary": "",
+            "url": "classes/HeimrichHannot-UtilsBundle-EventListener-DcaField-AliasDcaFieldListener.html#method_onCreateNewUser"
+        },                {
             "fqsen": "\\HeimrichHannot\\UtilsBundle\\EventListener\\DcaField\\AliasDcaFieldListener\u003A\u003AonFieldsAliasSaveCallback\u0028\u0029",
             "name": "onFieldsAliasSaveCallback",
             "summary": "",
             "url": "classes/HeimrichHannot-UtilsBundle-EventListener-DcaField-AliasDcaFieldListener.html#method_onFieldsAliasSaveCallback"
+        },                {
+            "fqsen": "\\HeimrichHannot\\UtilsBundle\\EventListener\\DcaField\\AliasDcaFieldListener\u003A\u003AgenerateAlias\u0028\u0029",
+            "name": "generateAlias",
+            "summary": "",
+            "url": "classes/HeimrichHannot-UtilsBundle-EventListener-DcaField-AliasDcaFieldListener.html#method_generateAlias"
+        },                {
+            "fqsen": "\\HeimrichHannot\\UtilsBundle\\EventListener\\DcaField\\AliasDcaFieldListener\u003A\u003AaliasExists\u0028\u0029",
+            "name": "aliasExists",
+            "summary": "",
+            "url": "classes/HeimrichHannot-UtilsBundle-EventListener-DcaField-AliasDcaFieldListener.html#method_aliasExists"
         },                {
             "fqsen": "\\HeimrichHannot\\UtilsBundle\\EventListener\\DcaField\\AliasDcaFieldListener\u003A\u003AgetSubscribedServices\u0028\u0029",
             "name": "getSubscribedServices",
