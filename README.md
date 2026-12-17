@@ -108,8 +108,7 @@ You can pass additional options to adjust the field:
 use HeimrichHannot\UtilsBundle\Dca\AliasField;
 
 AliasField::register('tl_example')
-    AliasField::register('tl_md_newsletter')
-    ->setAliasExistCallback([NewsletterCallbackListener::class, 'checkAliasExist']) // set a custom alias exist callback
+    ->setGenerateAliasCallback([ExampleCallbackListener::class, 'generateAlias']) // replace the DCA save callback
     ->setExclude(false) // set the dca field exclude option
     ->setSearch(false) // set the dca field search option
     ->setFilter(false) // set the dca field filter option
@@ -117,6 +116,28 @@ AliasField::register('tl_example')
     ->setFlag(null) // set the dca field flag option
 ;
 ```
+
+##### Frontend member registration
+
+Enable alias generation on Contao's `createNewUser` hook in `contao/dca/tl_member.php`.
+This works even when the registration form has no alias field.
+
+```php
+use HeimrichHannot\UtilsBundle\Dca\AliasField;
+
+AliasField::register('tl_member')
+    ->setTitleField('company')
+    ->generateOnCreateNewUser();
+```
+
+To restrict generation to certain registrations, pass a predicate such as
+`->generateOnCreateNewUser(static fn (\Contao\MemberModel $member): bool => (bool) $member->login)`.
+The predicate applies only to the hook. Existing aliases and blank source fields are left alone.
+Registration uses the built-in generator even if you replace the DCA save callback.
+
+With this option enabled, the built-in generator uses the configured alias field
+and keeps numeric suffixes within the field's `maxlength` (128 by default).
+If a non-blank title produces an empty slug, it uses `member-<id>` as the base.
 
 #### Author field
 

@@ -3,17 +3,21 @@
 namespace EventListener\DcaField;
 
 use Ausi\SlugGenerator\SlugGenerator;
+use Contao\Controller;
 use Contao\CoreBundle\Framework\ContaoFramework;
 use Contao\CoreBundle\Slug\Slug;
 use Contao\Database;
 use Contao\DataContainer;
-use Dflydev\DotAccessData\Data;
+use Contao\MemberModel;
+use Doctrine\DBAL\Configuration;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Schema\DefaultSchemaManagerFactory;
 use HeimrichHannot\UtilsBundle\Dca\AliasField;
 use HeimrichHannot\UtilsBundle\EventListener\DcaField\AliasDcaFieldListener;
 use HeimrichHannot\UtilsBundle\Tests\AbstractUtilsTestCase;
 use PHPUnit\Framework\MockObject\MockBuilder;
 use Psr\Container\ContainerInterface;
-use function Clue\StreamFilter\fun;
 
 class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
 {
@@ -166,46 +170,108 @@ class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
         $listener->onFieldsAliasSaveCallback('123', $dc);
     }
 
-    public function testOnFieldsAliasSaveCallbackThrowsOnExistingAlias()
+    public function testOnFieldsAliasSaveCallbackThrowsOnExistingAlias(): void
     {
+        AliasField::register('tl_member');
+        $listener = $this->createMemberListener();
+        $GLOBALS['TL_LANG']['ERR']['aliasExists'] = 'Duplicate alias: %s';
+        $dc = $this->createDataContainerMock(['table' => 'tl_member', 'id' => 2]);
+
         $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('Duplicate alias: taken');
+        $listener->onFieldsAliasSaveCallback('taken', $dc);
+    }
 
-        $slug = $this->createMock(Slug::class);
+    public function testRegistrationIsOptIn(): void
+    {
+        AliasField::register('tl_member')->setTitleField('company');
+        AliasField::register('tl_other')->generateOnCreateNewUser();
+        $this->createMemberListener()->onCreateNewUser(2);
+    }
 
-        $dbResult = new \stdClass();
-        $dbResult->numRows = 1;
+    public function testRegistrationKeepsAnExistingAlias(): void
+    {
+        AliasField::register('tl_member')->setTitleField('company')->generateOnCreateNewUser();
+        $member = $this->mockModelObject(MemberModel::class, ['id' => 2, 'company' => 'Company', 'alias' => 'keep-me']);
+        $member->expects($this->never())->method('save');
+        $this->createMemberListener($member)->onCreateNewUser(2);
+        $this->assertSame('keep-me', $member->alias);
+    }
 
-        $db = $this->getMockBuilder(Database::class)
-            ->disableOriginalConstructor()
-            ->onlyMethods(['prepare', 'execute'])
-            ->getMock();
-        $db->method('prepare')->willReturnSelf();
-        $db->method('execute')->willReturn($dbResult);
+    public function testRegistrationUsesConfiguredFieldsAndPreservesTheAlias(): void
+    {
+        AliasField::register('tl_member')
+            ->setTitleField('company')
+            ->setFieldName('profileAlias')
+            ->generateOnCreateNewUser();
 
-        $framework = $this->mockContaoFramework();
-        $framework->method('createInstance')->willReturn($db);
-
-        $container = $this->createMock(ContainerInterface::class);
-        $container->method('get')->willReturnCallback(function (string $id) use ($slug, $framework) {
-            switch ($id) {
-                case 'contao.slug':
-                case Slug::class:
-                    return $slug;
-                case 'contao.framework':
-                    return $framework;
-                default:
-                    throw new \InvalidArgumentException("Unknown service: $id");
-            }
-        });
-
-        $listener = $this->getTestInstance([
-            'container' => $container,
+        $member = $this->mockModelObject(MemberModel::class, [
+            'id' => 2, 'company' => 'Test & Company', 'alias' => 'original', 'disable' => true,
         ]);
+        $member->expects($this->once())->method('save');
+        $listener = $this->createMemberListener($member);
+        $listener->onCreateNewUser('2');
+        $listener->onCreateNewUser(2);
 
-        $dc = $this->createDataContainerMock(['table' => 'tl_article', 'id' => 1, 'title' => 'Test', 'pid' => 1]);
-        $GLOBALS['TL_LANG']['ERR']['aliasExists'] = 'Alias existiert bereits: %s';
+        $this->assertSame('test-company-2', $member->profileAlias);
+        $this->assertSame('original', $member->alias);
+        $this->assertTrue($member->disable);
 
-        $listener->onFieldsAliasSaveCallback('existing-alias', $dc);
+        $dc = $this->createDataContainerMock(['table' => 'tl_member', 'id' => 2, 'company' => $member->company]);
+        $this->assertSame($member->profileAlias, $listener->onFieldsAliasSaveCallback('', $dc));
+        $ownRecord = $this->createDataContainerMock(['table' => 'tl_member', 'id' => 1]);
+        $this->assertSame('test-company', $listener->onFieldsAliasSaveCallback('test-company', $ownRecord));
+    }
+
+    public function testRegistrationSkipsExcludedMembersAndBlankTitles(): void
+    {
+        AliasField::register('tl_member')->setTitleField('company')
+            ->generateOnCreateNewUser(static fn (MemberModel $member): bool => $member->login);
+        $member = $this->mockModelObject(MemberModel::class, ['id' => 2, 'company' => 'Company', 'login' => false]);
+        $member->expects($this->never())->method('save');
+        $listener = $this->createMemberListener($member);
+        $listener->onCreateNewUser(2);
+        $member->login = true;
+        $member->company = '  ';
+        $listener->onCreateNewUser(2);
+        $this->assertNull($member->alias);
+    }
+
+    public function testRegistrationUsesContaoSlugsAndKeepsSuffixWithinLimit(): void
+    {
+        AliasField::register('tl_member')->setTitleField('company')
+            ->generateOnCreateNewUser(static fn (MemberModel $member): bool => $member->login)
+            ->setEvalValue('maxlength', 12);
+
+        foreach (['123' => 'id-123', '+++' => 'member-2', 'Long Company Name' => 'long-compa-2'] as $title => $expected) {
+            $member = $this->mockModelObject(MemberModel::class, ['id' => 2, 'company' => $title, 'login' => true]);
+            $member->expects($this->once())->method('save');
+            $this->createMemberListener($member)->onCreateNewUser(2);
+            $this->assertSame($expected, $member->alias);
+        }
+    }
+
+    private function createMemberListener(?MemberModel $member = null): AliasDcaFieldListener
+    {
+        $controller = $this->mockAdapter(['loadDataContainer']);
+        $controller->method('loadDataContainer')->with('tl_member');
+        $members = $this->mockAdapter(['findByPk']);
+        $members->expects($member ? $this->atLeastOnce() : $this->never())->method('findByPk')->with(2)->willReturn($member);
+
+        $container = $this->getContainerWithContaoConfiguration();
+        $container->set('contao.framework', $this->mockContaoFramework([
+            Controller::class => $controller,
+            MemberModel::class => $members,
+        ]));
+        $configuration = new Configuration();
+        $configuration->setSchemaManagerFactory(new DefaultSchemaManagerFactory());
+        $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true], $configuration);
+        $connection->executeStatement('CREATE TABLE tl_member (id INTEGER PRIMARY KEY, alias TEXT, profileAlias TEXT)');
+        $connection->insert('tl_member', ['id' => 1, 'alias' => 'taken', 'profileAlias' => 'test-company']);
+        $connection->insert('tl_member', ['id' => 3, 'alias' => 'long-company']);
+        $container->set(Connection::class, $connection);
+
+        return new AliasDcaFieldListener($container);
     }
 
     private function createDataContainerMock(array $row): DataContainer

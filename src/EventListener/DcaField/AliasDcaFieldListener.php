@@ -2,11 +2,13 @@
 
 namespace HeimrichHannot\UtilsBundle\EventListener\DcaField;
 
+use Contao\Controller;
 use Contao\CoreBundle\DependencyInjection\Attribute\AsHook;
 use Contao\CoreBundle\Framework\ContaoFramework;
 use Contao\CoreBundle\Slug\Slug;
-use Contao\Database;
 use Contao\DataContainer;
+use Contao\MemberModel;
+use Doctrine\DBAL\Connection;
 use HeimrichHannot\UtilsBundle\Dca\AliasField;
 use HeimrichHannot\UtilsBundle\Dca\AliasFieldConfiguration;
 
@@ -32,46 +34,105 @@ class AliasDcaFieldListener extends AbstractDcaFieldListener
         $GLOBALS['TL_DCA'][$table]['fields'][$registration->fieldName] = $field;
     }
 
-    public function onFieldsAliasSaveCallback($value, DataContainer $dc)
+    #[AsHook('createNewUser', priority: 100)]
+    public function onCreateNewUser(int|string $id): void
     {
         $framework = $this->container->get('contao.framework');
-        $aliasExists = (static fn(string $alias): bool => $framework->createInstance(Database::class)
-                ->prepare("SELECT id FROM $dc->table WHERE alias=? AND id!=?")
-                ->execute($alias, $dc->id)
-                ->numRows > 0);
+        $framework->getAdapter(Controller::class)->loadDataContainer('tl_member');
 
-        $row = $dc->getCurrentRecord();
+        /** @var AliasFieldConfiguration|null $config */
+        $config = AliasField::getRegistrations()['tl_member'] ?? null;
+        if (null === $config?->createNewUserCondition) {
+            return;
+        }
 
-        // Generate an alias if there is none
+        $member = $framework->getAdapter(MemberModel::class)->findByPk($id);
+        if (!$member || '' !== (string) $member->{$config->fieldName} || !($config->createNewUserCondition)($member)) {
+            return;
+        }
+
+        $alias = $this->generateAlias($config, $member->row(), $id);
+        if ('' !== $alias) {
+            $member->{$config->fieldName} = $alias;
+            $member->save();
+        }
+    }
+
+    public function onFieldsAliasSaveCallback($value, DataContainer $dc)
+    {
+        /** @var AliasFieldConfiguration $config */
+        $config = AliasField::getRegistrations()[$dc->table] ?? new AliasFieldConfiguration($dc->table);
+
         if (!$value) {
-            /** @var ?AliasFieldConfiguration $fieldConfiguration */
-            $fieldConfiguration = AliasField::getRegistrations()[$dc->table] ?? null;
-            $titleField = $fieldConfiguration?->titleField ?? 'title';
+            return $this->generateAlias($config, $dc->getCurrentRecord() ?? [], $dc->id);
+        }
 
-            $value = $this->container->get('contao.slug')->generate(
-                (string)$row[$titleField] ?? '',
-                (int)$row['pid'],
-                $aliasExists
-            );
-        } elseif (preg_match('/^[1-9]\d*$/', (string)$value)) {
+        if (preg_match('/^[1-9]\d*$/', (string) $value)) {
             throw new \Exception(sprintf($GLOBALS['TL_LANG']['ERR']['aliasNumeric'], $value));
-        } elseif ($aliasExists($value)) {
+        }
+
+        if ($this->aliasExists($config, $value, $dc->id)) {
             throw new \Exception(sprintf($GLOBALS['TL_LANG']['ERR']['aliasExists'], $value));
         }
 
         return $value;
     }
 
+    private function generateAlias(AliasFieldConfiguration $config, array $row, int|string|null $id): string
+    {
+        $title = (string) ($row[$config->titleField] ?? '');
+        $slug = $this->container->get('contao.slug');
+        $options = isset($row['pid']) ? (int) $row['pid'] : [];
+        $exists = fn (string $alias): bool => $this->aliasExists($config, $alias, $id);
+
+        if ('tl_member' !== $config->getTable() || null === $config->createNewUserCondition) {
+            return $slug->generate($title, $options, $exists);
+        }
+
+        if ('' === trim($title)) {
+            return '';
+        }
+
+        $base = $slug->generate($title, $options);
+        if ('' === $base) {
+            $base = 'member-'.$id;
+        }
+
+        // Contao appends suffixes after slug generation. Reserve their space before checking each candidate.
+        $limit = (int) ($config->getEvalValue('maxlength') ?? AliasField::getField()['eval']['maxlength']);
+        for ($count = 1; ; ++$count) {
+            $suffix = 1 === $count ? '' : '-'.$count;
+            $length = $limit - strlen($suffix);
+            if ($length < 1) {
+                return '';
+            }
+
+            $alias = rtrim(mb_substr($base, 0, $length), '-').$suffix;
+            if (!preg_match('/^[1-9]\d*$/', $alias) && !$exists($alias)) {
+                return $alias;
+            }
+        }
+    }
+
+    private function aliasExists(AliasFieldConfiguration $config, string $alias, int|string|null $id): bool
+    {
+        $connection = $this->container->get(Connection::class);
+        $platform = $connection->getDatabasePlatform();
+        $table = $platform->quoteSingleIdentifier($config->getTable());
+        $field = $platform->quoteSingleIdentifier($config->fieldName);
+
+        return false !== $connection->fetchOne("SELECT id FROM $table WHERE $field = ? AND id != ?", [$alias, $id ?? 0]);
+    }
+
     public static function getSubscribedServices(): array
     {
         return array_merge(
             [
+                Connection::class,
                 'contao.slug' => Slug::class,
                 'contao.framework' => ContaoFramework::class,
             ],
             parent::getSubscribedServices()
         );
-    }#
-
-
+    }
 }

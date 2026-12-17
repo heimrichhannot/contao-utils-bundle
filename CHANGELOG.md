@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+- Added: member aliases can now be generated automatically during frontend registration, optionally limited to selected members.
+- Fixed: duplicate checks now use the configured alias field when it has a custom name.
+
 ## [3.13.0] - 2026-10-15
 - Added: sort search vector matches by relevance, so records containing the searched words in a row or as whole words are listed first ([#111](https://github.com/heimrichhannot/contao-utils-bundle/pull/111))
 
