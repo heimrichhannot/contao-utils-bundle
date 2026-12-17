@@ -72,7 +72,7 @@ abstract class AbstractUtilsTestCase extends ContaoTestCase
             'urlPrefix' => '',
             'urlSuffix' => '.html',
             ...$properties,
-        ]);
+        ], ['getPk', 'getTable']);
     }
 
     /**
