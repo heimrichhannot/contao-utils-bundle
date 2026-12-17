@@ -8,6 +8,7 @@ use Contao\CoreBundle\Framework\ContaoFramework;
 use Contao\CoreBundle\Slug\Slug;
 use Contao\Database;
 use Contao\DataContainer;
+use Contao\FrontendUser;
 use Contao\MemberModel;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
@@ -196,6 +197,13 @@ class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
         $listener->onFieldsAliasSaveCallback('123', null);
     }
 
+    public function testPersonalDataFormPassesTheFrontendUser(): void
+    {
+        $listener = $this->getTestInstance();
+        $user = $this->createMock(FrontendUser::class);
+        $this->assertSame('chosen', $listener->onFieldsAliasSaveCallback('chosen', $user));
+    }
+
     public function testRegistrationIsOptIn(): void
     {
         AliasField::register('tl_member')->setTitleField('company');
@@ -242,6 +250,7 @@ class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
         $this->assertSame('test-company-2', $this->connection->fetchOne('SELECT profileAlias FROM tl_member WHERE id = 2'));
         $this->assertSame('original', $member->alias);
         $this->assertTrue($member->disable);
+        $this->assertSame(1, (int) $this->connection->fetchOne('SELECT disable FROM tl_member WHERE id = 2'));
 
         $dc = $this->createDataContainerMock(['table' => 'tl_member', 'id' => 2, 'company' => $member->company]);
         $this->assertSame($member->profileAlias, $listener->onFieldsAliasSaveCallback('', $dc));
@@ -300,9 +309,9 @@ class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
         $configuration = new Configuration();
         $configuration->setSchemaManagerFactory(new DefaultSchemaManagerFactory());
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true], $configuration);
-        $connection->executeStatement('CREATE TABLE tl_member (id INTEGER PRIMARY KEY, alias TEXT, profileAlias TEXT)');
+        $connection->executeStatement('CREATE TABLE tl_member (id INTEGER PRIMARY KEY, alias TEXT, profileAlias TEXT, disable INTEGER)');
         $connection->insert('tl_member', ['id' => 1, 'alias' => 'taken', 'profileAlias' => 'test-company']);
-        $connection->insert('tl_member', ['id' => 2, 'alias' => '']);
+        $connection->insert('tl_member', ['id' => 2, 'alias' => '', 'disable' => 1]);
         $connection->insert('tl_member', ['id' => 3, 'alias' => 'long-company']);
         $this->connection = $connection;
         $container->set(Connection::class, $connection);

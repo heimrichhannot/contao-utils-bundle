@@ -135,6 +135,10 @@ To restrict generation to certain registrations, pass a predicate such as
 The predicate applies only to the hook. Existing aliases and blank source fields are left alone.
 Registration uses the built-in generator even if you replace the DCA save callback.
 
+Later hooks can read the generated alias from the member model. The registration
+data array remains unchanged. Contao's registration module sends the activation
+email before `createNewUser` runs.
+
 With this option enabled, the built-in generator uses the configured alias field
 and keeps numeric suffixes within the field's `maxlength` (128 by default).
 If a non-blank title produces an empty slug, it uses `member-<id>` as the base.

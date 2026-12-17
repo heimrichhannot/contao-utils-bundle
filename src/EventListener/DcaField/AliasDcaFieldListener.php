@@ -7,6 +7,7 @@ use Contao\CoreBundle\DependencyInjection\Attribute\AsHook;
 use Contao\CoreBundle\Framework\ContaoFramework;
 use Contao\CoreBundle\Slug\Slug;
 use Contao\DataContainer;
+use Contao\FrontendUser;
 use Contao\MemberModel;
 use Doctrine\DBAL\Connection;
 use HeimrichHannot\UtilsBundle\Dca\AliasField;
@@ -71,15 +72,15 @@ class AliasDcaFieldListener extends AbstractDcaFieldListener
         }
     }
 
-    public function onFieldsAliasSaveCallback($value, ?DataContainer $dc)
+    public function onFieldsAliasSaveCallback($value, DataContainer|FrontendUser|null $dc)
     {
         if (preg_match('/^[1-9]\d*$/', (string) $value)) {
             throw new \Exception(sprintf($GLOBALS['TL_LANG']['ERR']['aliasNumeric'], $value));
         }
 
-        // Contao registration validates uniqueness and passes no data container.
-        // Leave an empty value for createNewUser, once the member exists.
-        if (null === $dc) {
+        // Both frontend modules validate uniqueness themselves. Registration passes
+        // null and defers generation to createNewUser, personal data passes the user.
+        if (!$dc instanceof DataContainer) {
             return $value;
         }
 
