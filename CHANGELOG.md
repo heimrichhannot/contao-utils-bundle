@@ -3,8 +3,12 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
-- Added: member aliases can now be generated automatically during frontend registration, optionally limited to selected members.
-- Fixed: duplicate checks now use the configured alias field when it has a custom name.
+
+## [3.14.0] - 2026-12-17
+- Added: member aliases can now be generated automatically during frontend registration, optionally limited to selected members ([#112](https://github.com/heimrichhannot/contao-utils-bundle/pull/112))
+- Fixed: duplicate checks now use the configured alias field when it has a custom name ([#112](https://github.com/heimrichhannot/contao-utils-bundle/pull/112))
+- Fixed: editable member aliases can now be saved in frontend registration and personal data forms ([#112](https://github.com/heimrichhannot/contao-utils-bundle/pull/112))
+- Fixed: looking up a module's parent layouts no longer emits a warning when no layout uses the module
 
 ## [3.13.0] - 2026-10-15
 - Added: sort search vector matches by relevance, so records containing the searched words in a row or as whole words are listed first ([#111](https://github.com/heimrichhannot/contao-utils-bundle/pull/111))
