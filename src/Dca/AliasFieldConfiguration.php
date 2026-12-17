@@ -2,6 +2,7 @@
 
 namespace HeimrichHannot\UtilsBundle\Dca;
 
+use Contao\MemberModel;
 use HeimrichHannot\UtilsBundle\EventListener\DcaField\AliasDcaFieldListener;
 
 class AliasFieldConfiguration extends DcaFieldConfiguration
@@ -26,6 +27,24 @@ class AliasFieldConfiguration extends DcaFieldConfiguration
      * @internal
      */
     public ?array $generateAliasCallback = [AliasDcaFieldListener::class, 'onFieldsAliasSaveCallback'];
+
+    /**
+     * @internal
+     * @var (\Closure(MemberModel): bool)|null
+     */
+    public ?\Closure $createNewUserCondition = null;
+
+    /**
+     * Generate missing member aliases on frontend registration.
+     *
+     * @param (callable(MemberModel): bool)|null $condition Restrict generation to matching members.
+     */
+    public function generateOnCreateNewUser(?callable $condition = null): self
+    {
+        $this->createNewUserCondition = null === $condition ? static fn (): bool => true : $condition(...);
+
+        return $this;
+    }
 
     /**
      * @param array<string, string> $aliasExistCallback

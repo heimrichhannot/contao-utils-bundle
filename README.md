@@ -108,8 +108,7 @@ You can pass additional options to adjust the field:
 use HeimrichHannot\UtilsBundle\Dca\AliasField;
 
 AliasField::register('tl_example')
-    AliasField::register('tl_md_newsletter')
-    ->setAliasExistCallback([NewsletterCallbackListener::class, 'checkAliasExist']) // set a custom alias exist callback
+    ->setGenerateAliasCallback([ExampleCallbackListener::class, 'generateAlias']) // replace the DCA save callback
     ->setExclude(false) // set the dca field exclude option
     ->setSearch(false) // set the dca field search option
     ->setFilter(false) // set the dca field filter option
@@ -117,6 +116,18 @@ AliasField::register('tl_example')
     ->setFlag(null) // set the dca field flag option
 ;
 ```
+
+To generate aliases from company names during registration, add this to `contao/dca/tl_member.php`.
+
+```php
+use HeimrichHannot\UtilsBundle\Dca\AliasField;
+
+AliasField::register('tl_member')
+    ->setTitleField('company')
+    ->generateOnCreateNewUser();
+```
+
+Optionally pass a condition to `generateOnCreateNewUser()` to select which members receive an alias.
 
 #### Author field
 
