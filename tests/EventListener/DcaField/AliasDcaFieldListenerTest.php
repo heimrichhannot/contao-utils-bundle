@@ -22,6 +22,8 @@ use Psr\Container\ContainerInterface;
 class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
 {
 
+    private Connection $connection;
+
     public function getTestInstance(array $parameters = [], ?MockBuilder $mockBuilder = null)
     {
         $container = $parameters['container'] ?? $this->createMock(ContainerInterface::class);
@@ -182,6 +184,18 @@ class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
         $listener->onFieldsAliasSaveCallback('taken', $dc);
     }
 
+    public function testRegistrationFormPassesNoDataContainer(): void
+    {
+        $listener = $this->getTestInstance();
+        $this->assertSame('', $listener->onFieldsAliasSaveCallback('', null));
+        $this->assertSame('chosen', $listener->onFieldsAliasSaveCallback('chosen', null));
+
+        $GLOBALS['TL_LANG']['ERR']['aliasNumeric'] = 'Numeric alias: %s';
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('Numeric alias: 123');
+        $listener->onFieldsAliasSaveCallback('123', null);
+    }
+
     public function testRegistrationIsOptIn(): void
     {
         AliasField::register('tl_member')->setTitleField('company');
@@ -198,6 +212,18 @@ class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
         $this->assertSame('keep-me', $member->alias);
     }
 
+    public function testRegistrationPreservesAnAliasWrittenOutsideTheModelRegistry(): void
+    {
+        AliasField::register('tl_member')->setTitleField('company')->generateOnCreateNewUser();
+        $member = $this->mockModelObject(MemberModel::class, ['id' => 2, 'company' => 'Company', 'alias' => '']);
+        $listener = $this->createMemberListener($member);
+        $this->connection->executeStatement("UPDATE tl_member SET alias = 'already-set' WHERE id = 2");
+
+        $listener->onCreateNewUser(2);
+        $this->assertSame('already-set', $this->connection->fetchOne('SELECT alias FROM tl_member WHERE id = 2'));
+        $this->assertSame('already-set', $member->alias);
+    }
+
     public function testRegistrationUsesConfiguredFieldsAndPreservesTheAlias(): void
     {
         AliasField::register('tl_member')
@@ -208,12 +234,12 @@ class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
         $member = $this->mockModelObject(MemberModel::class, [
             'id' => 2, 'company' => 'Test & Company', 'alias' => 'original', 'disable' => true,
         ]);
-        $member->expects($this->once())->method('save');
         $listener = $this->createMemberListener($member);
         $listener->onCreateNewUser('2');
         $listener->onCreateNewUser(2);
 
         $this->assertSame('test-company-2', $member->profileAlias);
+        $this->assertSame('test-company-2', $this->connection->fetchOne('SELECT profileAlias FROM tl_member WHERE id = 2'));
         $this->assertSame('original', $member->alias);
         $this->assertTrue($member->disable);
 
@@ -235,6 +261,7 @@ class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
         $member->company = '  ';
         $listener->onCreateNewUser(2);
         $this->assertNull($member->alias);
+        $this->assertSame('', $this->connection->fetchOne('SELECT alias FROM tl_member WHERE id = 2'));
     }
 
     public function testRegistrationUsesContaoSlugsAndKeepsSuffixWithinLimit(): void
@@ -245,14 +272,21 @@ class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
 
         foreach (['123' => 'id-123', '+++' => 'member-2', 'Long Company Name' => 'long-compa-2'] as $title => $expected) {
             $member = $this->mockModelObject(MemberModel::class, ['id' => 2, 'company' => $title, 'login' => true]);
-            $member->expects($this->once())->method('save');
             $this->createMemberListener($member)->onCreateNewUser(2);
             $this->assertSame($expected, $member->alias);
+            $this->assertSame($expected, $this->connection->fetchOne('SELECT alias FROM tl_member WHERE id = 2'));
         }
     }
 
     private function createMemberListener(?MemberModel $member = null): AliasDcaFieldListener
     {
+        $member?->method('mergeRow')->willReturnCallback(static function (array $row) use ($member) {
+            foreach ($row as $key => $value) {
+                $member->$key = $value;
+            }
+
+            return $member;
+        });
         $controller = $this->mockAdapter(['loadDataContainer']);
         $controller->method('loadDataContainer')->with('tl_member');
         $members = $this->mockAdapter(['findByPk']);
@@ -268,7 +302,9 @@ class AliasDcaFieldListenerTest extends AbstractUtilsTestCase
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true], $configuration);
         $connection->executeStatement('CREATE TABLE tl_member (id INTEGER PRIMARY KEY, alias TEXT, profileAlias TEXT)');
         $connection->insert('tl_member', ['id' => 1, 'alias' => 'taken', 'profileAlias' => 'test-company']);
+        $connection->insert('tl_member', ['id' => 2, 'alias' => '']);
         $connection->insert('tl_member', ['id' => 3, 'alias' => 'long-company']);
+        $this->connection = $connection;
         $container->set(Connection::class, $connection);
 
         return new AliasDcaFieldListener($container);

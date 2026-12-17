@@ -52,23 +52,42 @@ class AliasDcaFieldListener extends AbstractDcaFieldListener
         }
 
         $alias = $this->generateAlias($config, $member->row(), $id);
-        if ('' !== $alias) {
-            $member->{$config->fieldName} = $alias;
-            $member->save();
+        if ('' === $alias) {
+            return;
+        }
+
+        // An earlier hook may have written an alias directly, bypassing Contao's model registry.
+        $connection = $this->container->get(Connection::class);
+        $field = $connection->getDatabasePlatform()->quoteSingleIdentifier($config->fieldName);
+        if (!$connection->executeStatement(
+            "UPDATE tl_member SET $field = ? WHERE id = ? AND ($field = '' OR $field IS NULL)",
+            [$alias, $id]
+        )) {
+            $alias = $connection->fetchOne("SELECT $field FROM tl_member WHERE id = ?", [$id]);
+        }
+
+        if (false !== $alias) {
+            $member->mergeRow([$config->fieldName => $alias]);
         }
     }
 
-    public function onFieldsAliasSaveCallback($value, DataContainer $dc)
+    public function onFieldsAliasSaveCallback($value, ?DataContainer $dc)
     {
+        if (preg_match('/^[1-9]\d*$/', (string) $value)) {
+            throw new \Exception(sprintf($GLOBALS['TL_LANG']['ERR']['aliasNumeric'], $value));
+        }
+
+        // Contao registration validates uniqueness and passes no data container.
+        // Leave an empty value for createNewUser, once the member exists.
+        if (null === $dc) {
+            return $value;
+        }
+
         /** @var AliasFieldConfiguration $config */
         $config = AliasField::getRegistrations()[$dc->table] ?? new AliasFieldConfiguration($dc->table);
 
         if (!$value) {
             return $this->generateAlias($config, $dc->getCurrentRecord() ?? [], $dc->id);
-        }
-
-        if (preg_match('/^[1-9]\d*$/', (string) $value)) {
-            throw new \Exception(sprintf($GLOBALS['TL_LANG']['ERR']['aliasNumeric'], $value));
         }
 
         if ($this->aliasExists($config, $value, $dc->id)) {
@@ -107,7 +126,7 @@ class AliasDcaFieldListener extends AbstractDcaFieldListener
                 return '';
             }
 
-            $alias = rtrim(mb_substr($base, 0, $length), '-').$suffix;
+            $alias = rtrim(mb_substr((string) $base, 0, $length), '-').$suffix;
             if (!preg_match('/^[1-9]\d*$/', $alias) && !$exists($alias)) {
                 return $alias;
             }

@@ -138,6 +138,8 @@ Registration uses the built-in generator even if you replace the DCA save callba
 With this option enabled, the built-in generator uses the configured alias field
 and keeps numeric suffixes within the field's `maxlength` (128 by default).
 If a non-blank title produces an empty slug, it uses `member-<id>` as the base.
+As with backend editing, duplicate checks cannot guarantee uniqueness across
+concurrent registrations. The field has no unique database index.
 
 #### Author field
 
